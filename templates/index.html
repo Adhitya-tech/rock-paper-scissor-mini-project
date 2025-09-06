@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multiplayer Rock, Paper, Scissors</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Rock, Paper, Scissors</h1>
+
+        <div class="scoreboard">
+            <div class="score">Player 1: <span id="player-1-score">0</span></div>
+            <div class="tries">Tries Left: <span id="tries-left">10</span></div>
+            <div class="score">Player 2: <span id="player-2-score">0</span></div>
+        </div>
+
+        <div class="players-area">
+            <!-- Player 1 Board -->
+            <div id="player-1-board" class="player-board active">
+                <h2>Player 1's Turn</h2>
+                <div class="choices">
+                    <button onclick="makeChoice(0)">Rock</button>
+                    <button onclick="makeChoice(1)">Paper</button>
+                    <button onclick="makeChoice(2)">Scissor</button>
+                </div>
+                <div class="choice-display">
+                    <img id="player-1-choice-img" src="" alt="Player 1 Choice">
+                </div>
+            </div>
+
+            <!-- Player 2 Board -->
+            <div id="player-2-board" class="player-board">
+                <h2>Player 2's Turn</h2>
+                <div class="choices">
+                    <button onclick="makeChoice(0)">Rock</button>
+                    <button onclick="makeChoice(1)">Paper</button>
+                    <button onclick="makeChoice(2)">Scissor</button>
+                </div>
+                <div class="choice-display">
+                    <img id="player-2-choice-img" src="" alt="Player 2 Choice">
+                </div>
+            </div>
+        </div>
+        
+        <div id="result-container">
+            <h3 id="final-result"></h3>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="game-over-modal">
+        <div class="modal-content">
+            <h2 id="winner-announcement"></h2>
+            <button id="play-again" onclick="resetGame()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        const choices = ['rock', 'paper', 'scissor'];
+        let player1Choice = null;
+        let player2Choice = null;
+        let currentPlayer = 1;
+        let triesLeft = 10;
+        let score1 = 0;
+        let score2 = 0;
+
+        const player1Board = document.getElementById('player-1-board');
+        const player2Board = document.getElementById('player-2-board');
+        const player1Buttons = player1Board.querySelectorAll('button');
+        const player2Buttons = player2Board.querySelectorAll('button');
+        const player1Img = document.getElementById('player-1-choice-img');
+        const player2Img = document.getElementById('player-2-choice-img');
+        const finalResultText = document.getElementById('final-result');
+        const triesLeftSpan = document.getElementById('tries-left');
+        const player1ScoreSpan = document.getElementById('player-1-score');
+        const player2ScoreSpan = document.getElementById('player-2-score');
+        const gameOverModal = document.getElementById('game-over-modal');
+        const winnerAnnouncement = document.getElementById('winner-announcement');
+
+        function initializeGame() {
+            // Disable Player 2's buttons at the start
+            player2Buttons.forEach(button => button.disabled = true);
+            player1Buttons.forEach(button => button.disabled = false);
+        }
+
+        function makeChoice(choice) {
+            if (currentPlayer === 1) {
+                player1Choice = choice;
+                player1Buttons.forEach(button => button.disabled = true);
+                player2Buttons.forEach(button => button.disabled = false);
+                player1Board.classList.remove('active');
+                player2Board.classList.add('active');
+                currentPlayer = 2;
+            } else {
+                player2Choice = choice;
+                player2Buttons.forEach(button => button.disabled = true);
+                player2Board.classList.remove('active');
+                revealResult();
+            }
+        }
+
+        async function revealResult() {
+            // Reveal choices with animation
+            player1Img.src = `{{ url_for('static', filename='images/') }}${choices[player1Choice]}.png`;
+            player1Img.classList.add('chosen');
+            player2Img.src = `{{ url_for('static', filename='images/') }}${choices[player2Choice]}.png`;
+            player2Img.classList.add('chosen');
+            
+            // Get result from the server
+            try {
+                const response = await fetch('http://127.0.0.1:5000/play', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ choice1: player1Choice, choice2: player2Choice })
+                });
+                const result = await response.json();
+                
+                updateScore(result.winner);
+                finalResultText.innerText = result.result;
+                finalResultText.classList.add('show');
+                
+            } catch (error) {
+                console.error('Error:', error);
+                finalResultText.innerText = 'Failed to get result.';
+            }
+
+            triesLeft--;
+            triesLeftSpan.innerText = triesLeft;
+
+            if (triesLeft > 0) {
+                // Wait for animations to finish, then reset for next round
+                setTimeout(nextRound, 2500);
+            } else {
+                setTimeout(endGame, 2500);
+            }
+        }
+        
+        function updateScore(winner) {
+            if (winner === 1) {
+                score1++;
+                player1ScoreSpan.innerText = score1;
+            } else if (winner === 2) {
+                score2++;
+                player2ScoreSpan.innerText = score2;
+            }
+        }
+
+        function nextRound() {
+            // Reset state for the next turn
+            currentPlayer = 1;
+            player1Choice = null;
+            player2Choice = null;
+
+            player1Buttons.forEach(button => button.disabled = false);
+            player1Board.classList.add('active');
+            
+            player1Img.classList.remove('chosen');
+            player2Img.classList.remove('chosen');
+            finalResultText.classList.remove('show');
+            
+            // Hide images after a short delay
+            setTimeout(() => {
+                player1Img.src = "";
+                player2Img.src = "";
+                finalResultText.innerText = "";
+            }, 500);
+        }
+
+        function endGame() {
+            let winnerMsg = "It's a Draw!";
+            if (score1 > score2) {
+                winnerMsg = "Player 1 Wins the Game!";
+            } else if (score2 > score1) {
+                winnerMsg = "Player 2 Wins the Game!";
+            }
+            winnerAnnouncement.innerText = winnerMsg;
+            gameOverModal.style.display = 'flex';
+        }
+
+        function resetGame() {
+            score1 = 0;
+            score2 = 0;
+            triesLeft = 10;
+            player1ScoreSpan.innerText = score1;
+            player2ScoreSpan.innerText = score2;
+            triesLeftSpan.innerText = triesLeft;
+            gameOverModal.style.display = 'none';
+            nextRound();
+        }
+
+        // Initialize the game when the script loads
+        initializeGame();
+    </script>
+</body>
+</html>
